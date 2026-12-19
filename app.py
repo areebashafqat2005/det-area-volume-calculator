@@ -216,8 +216,8 @@ st.markdown(
     """
     <div class="hero">
       <h1>📐 Area &amp; Volume using Determinants</h1>
-      <p>Join corner 1 to every other corner to make triangles. The determinant of each triangle's two
-      edge vectors gives its area. Add them up, add a height, and you have the volume too.</p>
+      <p>A determinant measures size. A 2×2 determinant gives the area of a parallelogram, and a 3×3
+      determinant gives the volume of a parallelepiped. Type a matrix, type corner coordinates, or upload a picture.</p>
       <span class="pill">2×2 determinant → area</span>
       <span class="pill">3×3 determinant → volume</span>
       <span class="pill">det(M) → transformation</span>
@@ -244,14 +244,18 @@ def load_example():
 
 
 st.sidebar.title("⚙️ Settings")
-mode = st.sidebar.radio("Input method", ["✏️ Coordinates", "🖼️ Image"])
+mode = st.sidebar.radio("Input method", ["🧮 Matrix (2×2 or 3×3)", "✏️ Coordinates", "🖼️ Image"])
+is_matrix = mode.startswith("🧮")
 unit = st.sidebar.selectbox("Unit", ["m", "cm", "ft", "units"])
-height = st.sidebar.number_input(f"Height for volume ({unit})", min_value=0.0, value=10.0)
+height = 0.0 if is_matrix else st.sidebar.number_input(f"Height for volume ({unit})", min_value=0.0, value=10.0)
 st.sidebar.markdown("---")
 
 pts = None
 preview = None
-if mode.startswith("✏️"):
+if is_matrix:
+    size = st.sidebar.radio("Matrix size", ["2×2  →  area", "3×3  →  volume"])
+    st.sidebar.caption("Each row of the matrix is one vector.")
+elif mode.startswith("✏️"):
     st.sidebar.selectbox("Quick examples", list(EXAMPLES), key="example", on_change=load_example)
     st.sidebar.caption("One corner per line as x, y, going around the shape in order.")
     text = st.sidebar.text_area("Corners", key="corners_text", height=170)
@@ -260,7 +264,7 @@ if mode.startswith("✏️"):
         if len(raw) >= 3 and all(len(r) == 2 for r in raw):
             pts = np.array(raw)
         else:
-            st.sidebar.warning("Enter at least 3 corners as: x, y")
+            st.sidebar.warning("A shape needs **at least 3 corners**: 1 point is a dot and 2 points are only a line, so the area is 0. To use a 2×2 matrix, choose **Matrix** mode.")
     except ValueError:
         st.sidebar.error("Each line must look like: 12.5, 30")
 else:
@@ -286,6 +290,129 @@ else:
                 preview = (img, draw_on_image(img, corners), len(corners))
         except ValueError as e:
             st.sidebar.error(str(e))
+
+# ============================================================ matrix mode
+def plot_parallelogram(u, v):
+    fig, ax = plt.subplots(figsize=(5.5, 4.5))
+    o = np.zeros(2)
+    quad = np.array([o, u, u + v, v])
+    ax.fill(quad[:, 0], quad[:, 1], color="#6366f1", alpha=0.25, label="Parallelogram")
+    tri = np.array([o, u, v])
+    ax.fill(tri[:, 0], tri[:, 1], color="#f59e0b", alpha=0.40, label="Triangle (half)")
+    closed = np.vstack([quad, quad[0]])
+    ax.plot(closed[:, 0], closed[:, 1], color="#312e81", lw=1.5)
+    for vec, name, c in ((u, "u", "#dc2626"), (v, "v", "#059669")):
+        ax.annotate("", xy=vec, xytext=(0, 0), arrowprops=dict(arrowstyle="->", color=c, lw=2.5))
+        ax.text(vec[0], vec[1], f"  {name}", color=c, fontsize=13, fontweight="bold")
+    ax.axhline(0, color="gray", lw=0.6)
+    ax.axvline(0, color="gray", lw=0.6)
+    ax.legend()
+    tidy(ax)
+    fig.tight_layout()
+    return fig
+
+
+def plot_box(u, v, w):
+    fig = plt.figure(figsize=(5.8, 4.8))
+    ax = fig.add_subplot(111, projection="3d")
+    o = np.zeros(3)
+    P = {"o": o, "u": u, "v": v, "w": w, "uv": u + v, "uw": u + w, "vw": v + w, "uvw": u + v + w}
+    faces = [[P["o"], P["u"], P["uv"], P["v"]], [P["w"], P["uw"], P["uvw"], P["vw"]],
+             [P["o"], P["u"], P["uw"], P["w"]], [P["v"], P["uv"], P["uvw"], P["vw"]],
+             [P["o"], P["v"], P["vw"], P["w"]], [P["u"], P["uv"], P["uvw"], P["uw"]]]
+    ax.add_collection3d(Poly3DCollection(faces, facecolors="#6366f1", edgecolors="#312e81", alpha=0.25))
+    for vec, name, c in ((u, "u", "#dc2626"), (v, "v", "#059669"), (w, "w", "#d97706")):
+        ax.plot([0, vec[0]], [0, vec[1]], [0, vec[2]], color=c, lw=3)
+        ax.text(vec[0], vec[1], vec[2], f" {name}", color=c, fontsize=13, fontweight="bold")
+    allp = np.array(list(P.values()))
+    lo, hi = allp.min(axis=0), allp.max(axis=0)
+    big = max((hi - lo).max(), 1e-6)
+    span = np.maximum(hi - lo, 0.05 * big)
+    ax.set_xlim(lo[0], lo[0] + span[0])
+    ax.set_ylim(lo[1], lo[1] + span[1])
+    ax.set_zlim(lo[2], lo[2] + span[2])
+    ax.set_box_aspect(span)
+    ax.set_xlabel("x"); ax.set_ylabel("y"); ax.set_zlabel("z")
+    fig.tight_layout()
+    return fig
+
+
+def p(x):
+    return f"({fmt(x)})"
+
+
+if is_matrix:
+    n = 2 if size.startswith("2") else 3
+    names = ["u", "v", "w"][:n]
+    defaults = [[3, 0], [1, 2]] if n == 2 else [[2, 0, 0], [0, 3, 0], [1, 1, 4]]
+
+    step(1, "Type your matrix",
+         "Each row is one vector. Two vectors make a parallelogram, three vectors make a parallelepiped (a slanted box).")
+    box, _ = st.columns([1.4, 1])
+    vals = []
+    with box:
+        for i in range(n):
+            cols = st.columns([0.4] + [1] * n)
+            cols[0].markdown(f"### {names[i]}")
+            vals.append([cols[j + 1].number_input(f"{names[i]} component {j + 1}", value=float(defaults[i][j]),
+                                                   key=f"m{n}_{i}{j}", label_visibility="collapsed")
+                         for j in range(n)])
+    M = np.array(vals, float)
+    det = np.linalg.det(M)
+
+    c1, c2, c3 = st.columns(3)
+    c1.markdown(card("Determinant", fmt(det), "signed value", "#4f46e5"), unsafe_allow_html=True)
+    if n == 2:
+        c2.markdown(card("Parallelogram area", fmt(abs(det)), f"{unit}² = |det|", "#0891b2"), unsafe_allow_html=True)
+        c3.markdown(card("Triangle area", fmt(abs(det) / 2), f"{unit}² = ½ |det|", "#f59e0b"), unsafe_allow_html=True)
+    else:
+        c2.markdown(card("Parallelepiped volume", fmt(abs(det)), f"{unit}³ = |det|", "#0891b2"), unsafe_allow_html=True)
+        c3.markdown(card("Tetrahedron volume", fmt(abs(det) / 6), f"{unit}³ = |det| ÷ 6", "#f59e0b"), unsafe_allow_html=True)
+
+    step(2, "Find the determinant", "")
+    st.latex(r"A = " + latex_mat(M) + r"\quad\Rightarrow\quad \det(A) = " + latex_det(M))
+    if n == 2:
+        a, b, c, d = M[0, 0], M[0, 1], M[1, 0], M[1, 1]
+        st.latex(r"\det = a\,d - b\,c = " + f"{p(a)}{p(d)} - {p(b)}{p(c)} = {fmt(a * d)} - {p(b * c)} = {fmt(a * d - b * c)}")
+    else:
+        a, b, c = M[0]; d, e, f = M[1]; g, h, i = M[2]
+        m1, m2, m3 = e * i - f * h, d * i - f * g, d * h - e * g
+        st.latex(r"\det = " + f"{p(a)}" + latex_det([[e, f], [h, i]]) + f" - {p(b)}" + latex_det([[d, f], [g, i]])
+                 + f" + {p(c)}" + latex_det([[d, e], [g, h]]))
+        st.latex(rf"= {p(a)}{p(m1)} - {p(b)}{p(m2)} + {p(c)}{p(m3)} = {fmt(a * m1)} - {p(b * m2)} + {p(c * m3)}"
+                 rf" = {fmt(a * m1 - b * m2 + c * m3)}")
+        st.caption("Expanded along the first row. Each small determinant is 2×2.")
+
+    step(3, "What it means",
+         "|det| is the size of the shape the vectors make." if n == 2 else "|det| is the volume of the slanted box the vectors make.")
+    left, right = st.columns([1, 1.2])
+    with left:
+        if n == 2:
+            st.markdown(f"- Parallelogram area = |det| = **{fmt(abs(det))} {unit}²**\n"
+                        f"- A triangle is half of it: ½ × {fmt(abs(det))} = **{fmt(abs(det) / 2)} {unit}²**")
+            st.info("A 2×2 matrix is the same as a **triangle with 3 corners**: (0, 0), u and v. "
+                    "That is why a shape needs at least 3 corners.")
+        else:
+            st.markdown(f"- Parallelepiped volume = |det| = **{fmt(abs(det))} {unit}³**\n"
+                        f"- A tetrahedron (pyramid with 4 corners) is 1/6 of it: **{fmt(abs(det) / 6)} {unit}³**")
+        if abs(det) < 1e-9:
+            st.error("det = 0: the vectors are dependent. " +
+                     ("The parallelogram collapses to a line, so the area is 0." if n == 2
+                      else "The box collapses flat into a plane, so the volume is 0."))
+        elif det < 0:
+            st.warning("det is negative: the vectors are in the opposite order (left-handed). "
+                       "Swapping two rows changes the sign. Size always uses |det|.")
+        else:
+            st.success("det is positive: the vectors are in the usual right-handed order.")
+        st.markdown("**As a transformation:** this matrix multiplies every "
+                    + ("area" if n == 2 else "volume") + f" by |det| = **{fmt(abs(det))}**.")
+    with right:
+        show(plot_parallelogram(M[0], M[1]) if n == 2 else plot_box(M[0], M[1], M[2]))
+
+    st.markdown("---")
+    st.caption("Linear algebra project · determinants as area and volume · built with Python, NumPy, OpenCV and Streamlit")
+    st.stop()
+
 
 # ============================================================ landing
 if pts is None:
