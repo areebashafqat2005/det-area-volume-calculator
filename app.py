@@ -1,5 +1,5 @@
 """
-Area & Volume using Determinants  (simple version)
+Area & Volume using Determinants
 Run:  streamlit run app.py
 """
 
@@ -11,10 +11,44 @@ import streamlit as st
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-st.set_page_config(page_title="Area & Volume using Determinants", page_icon="📐")
+st.set_page_config(page_title="Area & Volume using Determinants", page_icon="📐", layout="wide")
+
+PALETTE = ["#6366f1", "#06b6d4", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"]
+
+st.markdown(
+    """
+    <style>
+    .block-container {padding-top: 1.6rem; max-width: 1200px;}
+    .hero {background: linear-gradient(120deg,#4f46e5 0%,#7c3aed 45%,#0891b2 100%);
+           padding: 1.8rem 2.2rem; border-radius: 20px; color: #fff; margin-bottom: 1.3rem;
+           box-shadow: 0 10px 30px rgba(79,70,229,.25);}
+    .hero h1 {margin: 0; font-size: 2.2rem; color: #fff; letter-spacing: -.5px;}
+    .hero p {margin: .5rem 0 0 0; font-size: 1.05rem; opacity: .93; max-width: 780px;}
+    .pill {display:inline-block; background: rgba(255,255,255,.18); padding: .2rem .7rem;
+           border-radius: 99px; font-size: .85rem; margin: .8rem .4rem 0 0;}
+    .mcard {background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.22);
+            border-radius: 16px; padding: 1rem 1.2rem;}
+    .mcard .ml {font-size: .85rem; opacity: .7; text-transform: uppercase; letter-spacing: .6px;}
+    .mcard .mv {font-size: 2rem; font-weight: 700; line-height: 1.25;}
+    .mcard .ms {font-size: .82rem; opacity: .6;}
+    .step {display: flex; align-items: center; gap: .7rem; margin: 1.6rem 0 .2rem 0;}
+    .badge {background: linear-gradient(135deg,#4f46e5,#7c3aed); color: #fff; width: 2rem; height: 2rem;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700;}
+    .step .t {font-size: 1.45rem; font-weight: 700;}
+    .sub {opacity: .75; margin: 0 0 .8rem 2.7rem;}
+    .tri-head {border-left: 6px solid; padding-left: .6rem; font-weight: 700; margin-bottom: .2rem;}
+    .result {background: linear-gradient(120deg, rgba(79,70,229,.14), rgba(8,145,178,.14));
+             border: 1px solid rgba(79,70,229,.35); border-radius: 16px; padding: 1.1rem 1.4rem; margin-top: .6rem;}
+    .result b {font-size: 1.6rem;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
+# ============================================================ helpers
 def fmt(x):
     s = f"{x:.2f}".rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
@@ -25,27 +59,66 @@ def latex_det(m):
     return r"\begin{vmatrix} " + rows + r" \end{vmatrix}"
 
 
-# ------------------------------------------------------------ the core idea
-def triangle_determinants(pts):
-    """Join corner 1 to every other corner. Each triangle gives a 2x2 determinant."""
+def latex_mat(m):
+    rows = r" \\ ".join(" & ".join(fmt(v) for v in row) for row in m)
+    return r"\begin{bmatrix} " + rows + r" \end{bmatrix}"
+
+
+def card(label, value, sub="", color="#4f46e5"):
+    return (f'<div class="mcard" style="border-top:4px solid {color}">'
+            f'<div class="ml">{label}</div><div class="mv">{value}</div><div class="ms">{sub}</div></div>')
+
+
+def step(n, title, sub=""):
+    st.markdown(f'<div class="step"><div class="badge">{n}</div><div class="t">{title}</div></div>'
+                f'<div class="sub">{sub}</div>', unsafe_allow_html=True)
+
+
+# ============================================================ the core idea
+def fan_once(pts, order):
     out = []
-    for i in range(1, len(pts) - 1):
-        u = pts[i] - pts[0]            # vector from corner 1 to corner i+1
-        v = pts[i + 1] - pts[0]        # vector from corner 1 to corner i+2
-        out.append((u, v, np.linalg.det(np.array([u, v]))))
+    for k in range(1, len(order) - 1):
+        i0, i1, i2 = order[0], order[k], order[k + 1]
+        u, v = pts[i1] - pts[i0], pts[i2] - pts[i0]
+        out.append({"idx": (i0, i1, i2), "u": u, "v": v, "d": np.linalg.det(np.array([u, v]))})
     return out
 
 
+def fan(pts):
+    """Join corner 1 to every other corner. Each triangle gets a 2x2 determinant."""
+    n = len(pts)
+    rows = fan_once(pts, list(range(n)))
+    if sum(r["d"] for r in rows) < 0:                      # corners were clockwise: go the other way
+        rows = fan_once(pts, [0] + list(range(n - 1, 0, -1)))
+    return rows
+
+
 def area_of(pts):
-    return abs(sum(d for _, _, d in triangle_determinants(pts))) / 2
+    return sum(r["d"] for r in fan(np.asarray(pts, float))) / 2
 
 
-# ------------------------------------------------------------ image -> corners
+def is_simple(pts):
+    n = len(pts)
+
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    for i in range(n):
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            a, b, c, d = pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]
+            if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+                return False
+    return True
+
+
+# ============================================================ image
 def find_corners(img):
     gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (5, 5), 0)
     _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     edge = np.concatenate([mask[0], mask[-1], mask[:, 0], mask[:, -1]])
-    if edge.mean() > 127:                       # dark shape on white background
+    if edge.mean() > 127:
         mask = cv2.bitwise_not(mask)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
@@ -63,136 +136,285 @@ def draw_on_image(img, corners):
     return out
 
 
-# ------------------------------------------------------------ plots
-def plot_shape(pts):
-    fig, ax = plt.subplots(figsize=(5, 4))
+def sample_picture():
+    img = np.full((500, 700, 3), 255, np.uint8)
+    poly = np.array([[100, 80], [400, 80], [400, 250], [620, 250], [620, 430], [100, 430]], np.int32)
+    cv2.fillPoly(img, [poly], (70, 70, 70))
+    return img
+
+
+# ============================================================ plots
+def tidy(ax):
+    ax.set_aspect("equal")
+    ax.grid(alpha=0.25)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+
+
+def plot_triangles(pts, rows):
+    fig, ax = plt.subplots(figsize=(6, 4.8))
+    for k, r in enumerate(rows):
+        tri = pts[list(r["idx"])]
+        if r["d"] >= 0:
+            ax.fill(tri[:, 0], tri[:, 1], facecolor=PALETTE[k % len(PALETTE)], alpha=0.40,
+                    edgecolor="#374151", lw=0.8)
+        else:
+            ax.fill(tri[:, 0], tri[:, 1], facecolor="none", edgecolor="#b91c1c", hatch="//", lw=0.8)
+        c = tri.mean(axis=0)
+        ax.text(c[0], c[1], f"T{k + 1}", ha="center", va="center", fontsize=10, fontweight="bold")
     closed = np.vstack([pts, pts[0]])
-    ax.fill(closed[:, 0], closed[:, 1], color="#6366f1", alpha=0.3)
-    ax.plot(closed[:, 0], closed[:, 1], "o-", color="#312e81", lw=2)
-    for i in range(2, len(pts) - 1):                       # lines from corner 1
-        ax.plot([pts[0][0], pts[i][0]], [pts[0][1], pts[i][1]], "--", color="gray", lw=1)
+    ax.plot(closed[:, 0], closed[:, 1], "-", color="#1f2937", lw=2.2)
+    ax.scatter(pts[:, 0], pts[:, 1], color="#1f2937", zorder=3)
     for n, (x, y) in enumerate(pts, 1):
-        ax.annotate(str(n), (x, y), textcoords="offset points", xytext=(6, 6), color="red", fontweight="bold")
-    ax.set_aspect("equal"); ax.grid(alpha=0.3)
+        ax.annotate(str(n), (x, y), textcoords="offset points", xytext=(7, 7),
+                    fontsize=11, color="#dc2626", fontweight="bold")
+    tidy(ax)
+    fig.tight_layout()
     return fig
 
 
-def plot_two(old, new):
-    fig, ax = plt.subplots(figsize=(5, 4))
-    for p, name, c in ((old, "Original", "#6366f1"), (new, "After transformation", "#f59e0b")):
+def plot_prism(pts, h):
+    fig = plt.figure(figsize=(6, 4.8))
+    ax = fig.add_subplot(111, projection="3d")
+    n = len(pts)
+    bottom = [(x, y, 0) for x, y in pts]
+    top = [(x, y, h) for x, y in pts]
+    faces = [bottom, top] + [[bottom[i], bottom[(i + 1) % n], top[(i + 1) % n], top[i]] for i in range(n)]
+    ax.add_collection3d(Poly3DCollection(faces, facecolors="#6366f1", edgecolors="#312e81", alpha=0.35))
+    dx, dy = max(np.ptp(pts[:, 0]), 1e-6), max(np.ptp(pts[:, 1]), 1e-6)
+    hh = max(h, 0.02 * max(dx, dy))
+    ax.set_xlim(pts[:, 0].min(), pts[:, 0].max())
+    ax.set_ylim(pts[:, 1].min(), pts[:, 1].max())
+    ax.set_zlim(0, hh)
+    ax.set_box_aspect((dx, dy, hh))
+    ax.set_xlabel("x"); ax.set_ylabel("y"); ax.set_zlabel("height")
+    fig.tight_layout()
+    return fig
+
+
+def plot_compare(old, new):
+    fig, ax = plt.subplots(figsize=(6, 4.8))
+    for p, name, c in ((old, "Original", "#4f46e5"), (new, "After transformation", "#f59e0b")):
         closed = np.vstack([p, p[0]])
-        ax.fill(closed[:, 0], closed[:, 1], color=c, alpha=0.3, label=name)
-        ax.plot(closed[:, 0], closed[:, 1], "o-", color=c)
-    ax.set_aspect("equal"); ax.grid(alpha=0.3); ax.legend()
+        ax.fill(closed[:, 0], closed[:, 1], color=c, alpha=0.30, label=name)
+        ax.plot(closed[:, 0], closed[:, 1], "o-", color=c, lw=2)
+    ax.axhline(0, color="gray", lw=0.6)
+    ax.axvline(0, color="gray", lw=0.6)
+    ax.legend()
+    tidy(ax)
+    fig.tight_layout()
     return fig
 
 
-# ------------------------------------------------------------ page
-st.title("📐 Area & Volume using Determinants")
-st.write("Join corner 1 to every other corner to make triangles. "
-         "The **determinant** of each triangle's two edge vectors gives its area.")
+def show(fig):
+    st.pyplot(fig)
+    plt.close(fig)
 
-mode = st.sidebar.radio("Input", ["✏️ Coordinates", "🖼️ Image"])
+
+# ============================================================ hero
+st.markdown(
+    """
+    <div class="hero">
+      <h1>📐 Area &amp; Volume using Determinants</h1>
+      <p>Join corner 1 to every other corner to make triangles. The determinant of each triangle's two
+      edge vectors gives its area. Add them up, add a height, and you have the volume too.</p>
+      <span class="pill">2×2 determinant → area</span>
+      <span class="pill">3×3 determinant → volume</span>
+      <span class="pill">det(M) → transformation</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ============================================================ sidebar
+EXAMPLES = {
+    "Choose an example…": None,
+    "Rectangle": "0, 0\n20, 0\n20, 10\n0, 10",
+    "Triangle": "0, 0\n4, 0\n0, 3",
+    "Land plot": "0, 0\n40, 0\n50, 30\n10, 35",
+    "L-shape": "0, 0\n40, 0\n40, 15\n20, 15\n20, 30\n0, 30",
+}
+st.session_state.setdefault("corners_text", EXAMPLES["Land plot"])
+
+
+def load_example():
+    text = EXAMPLES[st.session_state["example"]]
+    if text:
+        st.session_state["corners_text"] = text
+
+
+st.sidebar.title("⚙️ Settings")
+mode = st.sidebar.radio("Input method", ["✏️ Coordinates", "🖼️ Image"])
 unit = st.sidebar.selectbox("Unit", ["m", "cm", "ft", "units"])
 height = st.sidebar.number_input(f"Height for volume ({unit})", min_value=0.0, value=10.0)
+st.sidebar.markdown("---")
 
 pts = None
+preview = None
 if mode.startswith("✏️"):
-    st.sidebar.caption("One corner per line: x, y (go around the shape in order)")
-    text = st.sidebar.text_area("Corners", "0, 0\n40, 0\n50, 30\n10, 35", height=150)
+    st.sidebar.selectbox("Quick examples", list(EXAMPLES), key="example", on_change=load_example)
+    st.sidebar.caption("One corner per line as x, y, going around the shape in order.")
+    text = st.sidebar.text_area("Corners", key="corners_text", height=170)
     try:
-        rows = [[float(v) for v in ln.replace(",", " ").split()[:2]] for ln in text.splitlines() if ln.strip()]
-        if len(rows) >= 3 and all(len(r) == 2 for r in rows):
-            pts = np.array(rows)
+        raw = [[float(v) for v in ln.replace(",", " ").split()[:2]] for ln in text.splitlines() if ln.strip()]
+        if len(raw) >= 3 and all(len(r) == 2 for r in raw):
+            pts = np.array(raw)
         else:
             st.sidebar.warning("Enter at least 3 corners as: x, y")
     except ValueError:
         st.sidebar.error("Each line must look like: 12.5, 30")
 else:
-    st.sidebar.caption("Top-down picture with one filled shape on a plain background.")
+    st.sidebar.caption("Top-down picture, one filled shape, plain background (dark on white is best).")
+    use_sample = st.sidebar.checkbox("Use the built-in sample picture")
     file = st.sidebar.file_uploader("Upload image", type=["png", "jpg", "jpeg"])
     width = st.sidebar.number_input(f"Real width of the whole picture ({unit})", min_value=0.001, value=100.0)
-    if file is not None:
+    img = None
+    if use_sample:
+        img = sample_picture()
+    elif file is not None:
         img = cv2.imdecode(np.frombuffer(file.read(), np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            st.sidebar.error("Could not read that image.")
+    if img is not None:
         try:
             corners = find_corners(img)
-            scale = width / img.shape[1]
-            pts = np.column_stack([corners[:, 0] * scale, (img.shape[0] - corners[:, 1]) * scale])
-            c1, c2 = st.columns(2)
-            c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="Your picture")
-            c2.image(cv2.cvtColor(draw_on_image(img, corners), cv2.COLOR_BGR2RGB), caption="Corners found")
+            if len(corners) < 3:
+                st.sidebar.error("Fewer than 3 corners found. Try a clearer picture.")
+            else:
+                scale = width / img.shape[1]
+                pts = np.column_stack([corners[:, 0] * scale, (img.shape[0] - corners[:, 1]) * scale])
+                preview = (img, draw_on_image(img, corners), len(corners))
         except ValueError as e:
-            st.error(str(e))
+            st.sidebar.error(str(e))
 
+# ============================================================ landing
 if pts is None:
-    st.info("👈 Enter corners (or upload a picture) in the sidebar to begin.")
+    c1, c2, c3 = st.columns(3)
+    with c1.container(border=True):
+        st.markdown("### 1️⃣ Give a shape")
+        st.write("Type corner coordinates, pick a quick example, or upload a picture.")
+    with c2.container(border=True):
+        st.markdown("### 2️⃣ Watch the determinants")
+        st.write("Each triangle is solved with a 2×2 determinant, step by step.")
+    with c3.container(border=True):
+        st.markdown("### 3️⃣ Get area & volume")
+        st.write("See the 3D shape and try transformations to see how det(M) changes the area.")
+    st.info("👈 Start in the sidebar. In Image mode you can tick **Use the built-in sample picture**.")
     st.stop()
 
-# ---- Step 1
-st.header("Step 1: Corners as a matrix")
-st.write("Each row is one corner (x, y).")
-st.dataframe(pd.DataFrame(np.round(pts, 2), columns=["x", "y"], index=range(1, len(pts) + 1)), width=250)
+# ============================================================ computation
+if not is_simple(pts):
+    st.warning("⚠️ The edges of this shape cross each other, so its area is not well defined. "
+               "List the corners in order around the outline.")
+rows = fan(pts)
+area = sum(r["d"] for r in rows) / 2
+volume = area * height
 
-# ---- Step 2
-st.header("Step 2: Determinant of each triangle")
-st.write("For triangle k: **u** = corner (k+1) − corner 1, **v** = corner (k+2) − corner 1. "
-         "Put u and v in a 2×2 matrix and take the determinant.")
-dets = triangle_determinants(pts)
-for k, (u, v, d) in enumerate(dets, 1):
-    st.latex(rf"\text{{Triangle {k}: }}" + latex_det([u, v]) + rf" = {fmt(d)}")
+if preview is not None:
+    with st.expander("🖼️ Your picture and the corners found", expanded=True):
+        a, b = st.columns(2)
+        a.image(cv2.cvtColor(preview[0], cv2.COLOR_BGR2RGB), caption="Your picture")
+        b.image(cv2.cvtColor(preview[1], cv2.COLOR_BGR2RGB), caption=f"{preview[2]} corners found")
 
-# ---- Step 3
-st.header("Step 3: Area")
-total = sum(d for _, _, d in dets)
-area = abs(total) / 2
-st.latex(rf"\text{{Area}} = \tfrac{{1}}{{2}}\,\left|\,{' + '.join(fmt(d) for _, _, d in dets)}\,\right| = {fmt(area)}\ \text{{{unit}}}^2".replace("+ -", "- "))
-st.metric(f"Area ({unit}²)", f"{area:,.2f}")
-if any(d < 0 for _, _, d in dets) and any(d > 0 for _, _, d in dets):
-    st.caption("Some determinants are negative because the shape bends inwards. "
-               "They cancel correctly, so the total is still right.")
-fig = plot_shape(pts)
-st.pyplot(fig)
-plt.close(fig)
+m1, m2, m3, m4 = st.columns(4)
+m1.markdown(card(f"Area", f"{area:,.2f}", f"{unit}²", "#4f46e5"), unsafe_allow_html=True)
+m2.markdown(card("Volume", f"{volume:,.2f}", f"{unit}³ (height {height:g})", "#0891b2"), unsafe_allow_html=True)
+m3.markdown(card("Corners", len(pts), "rows in the matrix", "#f59e0b"), unsafe_allow_html=True)
+m4.markdown(card("Triangles", len(rows), "2×2 determinants", "#10b981"), unsafe_allow_html=True)
 
-# ---- Step 4
-st.header("Step 4: Volume")
-st.write(f"Give the shape a height of **{height:g} {unit}**. **Volume = area × height.**")
-u, v, d2 = dets[0]
-d3 = np.linalg.det(np.array([[u[0], u[1], 0], [v[0], v[1], 0], [0, 0, height]]))
-st.write("The 3×3 determinant gives the same thing. Example for Triangle 1:")
-st.latex(latex_det([[u[0], u[1], 0], [v[0], v[1], 0], [0, 0, height]]) + rf" = {fmt(d3)}"
-         rf"\ \Rightarrow\ \text{{prism}} = \tfrac{{1}}{{2}}|{fmt(d3)}| = {fmt(abs(d3) / 2)}")
-st.metric(f"Volume ({unit}³)", f"{area * height:,.2f}")
+# ============================================================ step 1
+step(1, "Corners as a matrix", "Each row is one corner (x, y). The matrix only stores the points.")
+left, right = st.columns([1, 1.3])
+with left:
+    if len(pts) <= 8:
+        st.latex(r"P = " + latex_mat(pts))
+    st.dataframe(pd.DataFrame(np.round(pts, 2), columns=["x", "y"],
+                              index=pd.RangeIndex(1, len(pts) + 1, name="Corner")), width=260)
+with right:
+    show(plot_triangles(pts, rows))
+    st.caption("Dashed hatching = a triangle that is counted backwards (the shape bends inwards)."
+               if any(r["d"] < 0 for r in rows) else "Each colour is one triangle, all starting at corner 1.")
 
-# ---- Step 5
-st.header("Step 5: Transformation (optional)")
-st.write("A 2×2 matrix **M** moves every corner. The new area is **|det(M)| × old area**.")
-kind = st.selectbox("Transformation", ["None", "Scale", "Stretch", "Shear", "Rotate", "Reflect"])
+# ============================================================ step 2
+step(2, "Determinant of each triangle",
+     "u = vector from corner 1 to the next corner, v = vector from corner 1 to the one after. "
+     "Put u and v in a 2×2 matrix and take its determinant.")
+for start in range(0, len(rows), 3):
+    cols = st.columns(3)
+    for off, r in enumerate(rows[start:start + 3]):
+        k = start + off + 1
+        with cols[off].container(border=True):
+            color = PALETTE[(k - 1) % len(PALETTE)]
+            corners_txt = ", ".join(str(i + 1) for i in r["idx"])
+            st.markdown(f'<div class="tri-head" style="border-color:{color}">Triangle {k}'
+                        f' <span style="font-weight:400;opacity:.6">(corners {corners_txt})</span></div>',
+                        unsafe_allow_html=True)
+            st.caption(f"u = ({fmt(r['u'][0])}, {fmt(r['u'][1])})    v = ({fmt(r['v'][0])}, {fmt(r['v'][1])})")
+            st.latex(latex_det([r["u"], r["v"]]) + rf" = {fmt(r['d'])}")
+            st.markdown(f"½ × det = **{fmt(r['d'] / 2)}**")
+
+# ============================================================ step 3
+step(3, "Add them up to get the area", "Area = ½ × (sum of all the determinants)")
+parts = " + ".join(fmt(r["d"]) for r in rows).replace("+ -", "- ")
+st.latex(rf"\text{{Area}} = \tfrac{{1}}{{2}}\,({parts}) = {fmt(area)}\ \text{{{unit}}}^2")
+st.markdown(f'<div class="result">Area of the shape = <b>{area:,.2f} {unit}²</b></div>', unsafe_allow_html=True)
+
+# ============================================================ step 4
+step(4, "Volume", f"Give the shape a height of {height:g} {unit}. It becomes a prism: volume = area × height.")
+left, right = st.columns([1.2, 1])
+with left:
+    show(plot_prism(pts, height))
+with right:
+    r0 = rows[0]
+    m3x3 = [[r0["u"][0], r0["u"][1], 0], [r0["v"][0], r0["v"][1], 0], [0, 0, height]]
+    d3 = np.linalg.det(np.array(m3x3, float))
+    st.write("A **3×3 determinant** gives the same result. Triangle 1 as an example (u, v and the height vector):")
+    st.latex(latex_det(m3x3) + rf" = {fmt(d3)}")
+    st.write(f"This is the volume of a box. The triangular prism is half of it: **{fmt(abs(d3) / 2)}**.")
+    st.markdown(f'<div class="result">Volume = {fmt(area)} × {height:g} = <b>{volume:,.2f} {unit}³</b></div>',
+                unsafe_allow_html=True)
+
+# ============================================================ step 5
+step(5, "Transformation (optional)", "A 2×2 matrix M moves every corner. New area = |det(M)| × old area.")
+kind = st.selectbox("Choose a transformation", ["None", "Scale", "Stretch", "Shear", "Rotate", "Reflect"])
 M = None
 if kind == "Scale":
-    s = st.number_input("Scale factor", value=2.0)
+    s = st.slider("Scale factor", 0.2, 4.0, 2.0, 0.1)
     M = np.array([[s, 0], [0, s]])
 elif kind == "Stretch":
     c1, c2 = st.columns(2)
-    M = np.array([[c1.number_input("x by", value=2.0), 0], [0, c2.number_input("y by", value=1.0)]])
+    M = np.array([[c1.slider("Stretch x by", 0.2, 4.0, 2.0, 0.1), 0], [0, c2.slider("Stretch y by", 0.2, 4.0, 1.0, 0.1)]])
 elif kind == "Shear":
-    M = np.array([[1, st.number_input("Shear amount", value=1.0)], [0, 1]])
+    M = np.array([[1, st.slider("Shear amount", -3.0, 3.0, 1.0, 0.1)], [0, 1]])
 elif kind == "Rotate":
-    t = np.radians(st.number_input("Angle (degrees)", value=45.0))
+    t = np.radians(st.slider("Angle (degrees)", 0, 360, 45))
     M = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
 elif kind == "Reflect":
-    M = np.array([[1, 0], [0, -1]]) if st.radio("Across", ["x-axis", "y-axis"], horizontal=True) == "x-axis" \
-        else np.array([[-1, 0], [0, 1]])
+    M = (np.array([[1, 0], [0, -1]]) if st.radio("Reflect across", ["x-axis", "y-axis"], horizontal=True) == "x-axis"
+         else np.array([[-1, 0], [0, 1]]))
 
 if M is not None:
     new_pts = pts @ M.T
     det_m = np.linalg.det(M)
-    st.latex(r"M = \begin{bmatrix} " + rf"{fmt(M[0,0])} & {fmt(M[0,1])} \\ {fmt(M[1,0])} & {fmt(M[1,1])}"
-             + r" \end{bmatrix},\quad \det(M) = " + rf"{det_m:.3f}")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Old area", f"{area:,.2f}")
-    c2.metric("New area", f"{area_of(new_pts):,.2f}")
-    c3.metric("|det(M)| × old", f"{abs(det_m) * area:,.2f}")
-    fig = plot_two(pts, new_pts)
-    st.pyplot(fig)
-    plt.close(fig)
+    new_area = area_of(new_pts)
+    left, right = st.columns([1, 1.2])
+    with left:
+        st.latex(r"M = " + latex_mat(M))
+        st.latex(r"\det(M) = " + latex_det(M) + rf" = {det_m:.3f}")
+        st.markdown(card("Old area", f"{area:,.2f}", unit + "²", "#4f46e5"), unsafe_allow_html=True)
+        st.markdown(card("New area", f"{new_area:,.2f}", f"= |det(M)| × old = {abs(det_m):.3f} × {area:,.2f}", "#f59e0b"),
+                    unsafe_allow_html=True)
+        st.write("")
+        if abs(det_m) < 1e-9:
+            st.error("det(M) = 0: the shape is flattened onto a line, so the area becomes 0.")
+        elif det_m < 0:
+            st.warning("det(M) is negative: the shape is flipped over. The area still changes by |det(M)|.")
+        elif abs(det_m - 1) < 1e-9:
+            st.success("det(M) = 1: the shape moves or turns, but its area stays the same.")
+        else:
+            st.info(f"The area is multiplied by {abs(det_m):.3f}.")
+    with right:
+        show(plot_compare(pts, new_pts))
+
+st.markdown("---")
+st.caption("Linear algebra project · determinants as area and volume · built with Python, NumPy, OpenCV and Streamlit")
