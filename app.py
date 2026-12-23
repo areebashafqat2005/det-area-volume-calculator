@@ -478,19 +478,47 @@ st.latex(rf"\text{{Area}} = \tfrac{{1}}{{2}}\,({parts}) = {fmt(area)}\ \text{{{u
 st.markdown(f'<div class="result">Area of the shape = <b>{area:,.2f} {unit}²</b></div>', unsafe_allow_html=True)
 
 # ============================================================ step 4
-step(4, "Volume", f"Give the shape a height of {height:g} {unit}. It becomes a prism: volume = area × height.")
+step(4, "Volume", f"Give the shape a height of {height:g} {unit}. It becomes a prism. We find the volume in two ways and compare.")
 left, right = st.columns([1.2, 1])
 with left:
     show(plot_prism(pts, height))
 with right:
-    r0 = rows[0]
-    m3x3 = [[r0["u"][0], r0["u"][1], 0], [r0["v"][0], r0["v"][1], 0], [0, 0, height]]
-    d3 = np.linalg.det(np.array(m3x3, float))
-    st.write("A **3×3 determinant** gives the same result. Triangle 1 as an example (u, v and the height vector):")
-    st.latex(latex_det(m3x3) + rf" = {fmt(d3)}")
-    st.write(f"This is the volume of a box. The triangular prism is half of it: **{fmt(abs(d3) / 2)}**.")
-    st.markdown(f'<div class="result">Volume = {fmt(area)} × {height:g} = <b>{volume:,.2f} {unit}³</b></div>',
-                unsafe_allow_html=True)
+    st.markdown("**Way 1: formula**")
+    st.latex(rf"\text{{Volume}} = \text{{area}} \times \text{{height}} = {fmt(area)} \times {height:g} = {fmt(volume)}\ \text{{{unit}}}^3")
+    st.markdown("**Way 2: a 3×3 determinant for each triangle**")
+    st.write("Row 1 is u, row 2 is v, row 3 is the height vector (0, 0, h). "
+             "The box they make has volume |det|, and the triangular prism is half of that box.")
+
+prism_data = []
+for r in rows:
+    m3 = [[r["u"][0], r["u"][1], 0], [r["v"][0], r["v"][1], 0], [0, 0, height]]
+    prism_data.append((m3, np.linalg.det(np.array(m3, float))))
+
+for start in range(0, len(rows), 3):
+    cols = st.columns(3)
+    for off, (m3, d3) in enumerate(prism_data[start:start + 3]):
+        k = start + off + 1
+        with cols[off].container(border=True):
+            color = PALETTE[(k - 1) % len(PALETTE)]
+            st.markdown(f'<div class="tri-head" style="border-color:{color}">Triangle {k}</div>',
+                        unsafe_allow_html=True)
+            st.latex(latex_det(m3) + rf" = {fmt(d3)}")
+            st.markdown(f"½ × det = **{fmt(d3 / 2)}**")
+
+prisms = [d3 / 2 for _, d3 in prism_data]
+total3 = sum(prisms)
+parts = " + ".join(fmt(p) for p in prisms).replace("+ -", "- ")
+st.latex(rf"\text{{Sum of the prisms}} = {parts} = {fmt(total3)}\ \text{{{unit}}}^3")
+if any(p < 0 for p in prisms) and any(p > 0 for p in prisms):
+    st.caption("A negative prism means that triangle bends inwards, so it is subtracted. The total is still correct.")
+v1, v2 = st.columns(2)
+v1.markdown(card("Way 1: area × height", f"{volume:,.2f}", f"{unit}³", "#0891b2"), unsafe_allow_html=True)
+v2.markdown(card("Way 2: 3×3 determinants", f"{total3:,.2f}", f"{unit}³", "#4f46e5"), unsafe_allow_html=True)
+st.write("")
+if abs(total3 - volume) <= 1e-6 * max(1.0, abs(volume)):
+    st.success(f"Both volumes are the same: {volume:,.2f} {unit}³ ✔")
+else:
+    st.error("The two volumes differ. Check that the corners are in order around the shape.")
 
 # ============================================================ step 5
 step(5, "Transformation (optional)", "A 2×2 matrix M moves every corner. New area = |det(M)| × old area.")
