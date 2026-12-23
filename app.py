@@ -1,5 +1,5 @@
 """
-Area & Volume using Determinants
+Area and Volume Calculator
 Run:  streamlit run app.py
 """
 
@@ -13,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-st.set_page_config(page_title="Area & Volume using Determinants", page_icon="📐", layout="wide")
+st.set_page_config(page_title="Area and Volume Calculator", page_icon="📐", layout="wide")
 
 PALETTE = ["#6366f1", "#06b6d4", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"]
 
@@ -215,7 +215,7 @@ def show(fig):
 st.markdown(
     """
     <div class="hero">
-      <h1>📐 Area &amp; Volume using Determinants</h1>
+      <h1>📐 Area and Volume Calculator</h1>
       <p>A determinant measures size. A 2×2 determinant gives the area of a parallelogram, and a 3×3
       determinant gives the volume of a parallelepiped. Type a matrix, type corner coordinates, or upload a picture.</p>
       <span class="pill">2×2 determinant → area</span>
@@ -367,7 +367,6 @@ if is_matrix:
         c3.markdown(card("Triangle area", fmt(abs(det) / 2), f"{unit}² = ½ |det|", "#f59e0b"), unsafe_allow_html=True)
     else:
         c2.markdown(card("Parallelepiped volume", fmt(abs(det)), f"{unit}³ = |det|", "#0891b2"), unsafe_allow_html=True)
-        c3.markdown(card("Tetrahedron volume", fmt(abs(det) / 6), f"{unit}³ = |det| ÷ 6", "#f59e0b"), unsafe_allow_html=True)
 
     step(2, "Find the determinant", "")
     st.latex(r"A = " + latex_mat(M) + r"\quad\Rightarrow\quad \det(A) = " + latex_det(M))
@@ -393,8 +392,7 @@ if is_matrix:
             st.info("A 2×2 matrix is the same as a **triangle with 3 corners**: (0, 0), u and v. "
                     "That is why a shape needs at least 3 corners.")
         else:
-            st.markdown(f"- Parallelepiped volume = |det| = **{fmt(abs(det))} {unit}³**\n"
-                        f"- A tetrahedron (pyramid with 4 corners) is 1/6 of it: **{fmt(abs(det) / 6)} {unit}³**")
+            st.markdown(f"- Parallelepiped volume = |det| = **{fmt(abs(det))} {unit}³**")
         if abs(det) < 1e-9:
             st.error("det = 0: the vectors are dependent. " +
                      ("The parallelogram collapses to a line, so the area is 0." if n == 2
@@ -503,17 +501,9 @@ with right:
 
 # ============================================================ step 5
 step(5, "Transformation (optional)", "A 2×2 matrix M moves every corner. New area = |det(M)| × old area.")
-kind = st.selectbox("Choose a transformation", ["None", "Scale", "Stretch", "Shear", "Rotate", "Reflect"])
+kind = st.selectbox("Choose a transformation", ["None", "Rotate", "Reflect"])
 M = None
-if kind == "Scale":
-    s = st.slider("Scale factor", 0.2, 4.0, 2.0, 0.1)
-    M = np.array([[s, 0], [0, s]])
-elif kind == "Stretch":
-    c1, c2 = st.columns(2)
-    M = np.array([[c1.slider("Stretch x by", 0.2, 4.0, 2.0, 0.1), 0], [0, c2.slider("Stretch y by", 0.2, 4.0, 1.0, 0.1)]])
-elif kind == "Shear":
-    M = np.array([[1, st.slider("Shear amount", -3.0, 3.0, 1.0, 0.1)], [0, 1]])
-elif kind == "Rotate":
+if kind == "Rotate":
     t = np.radians(st.slider("Angle (degrees)", 0, 360, 45))
     M = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
 elif kind == "Reflect":
