@@ -138,7 +138,7 @@ def draw_on_image(img, corners):
 
 def sample_picture():
     img = np.full((500, 700, 3), 255, np.uint8)
-    poly = np.array([[100, 80], [400, 80], [400, 250], [620, 250], [620, 430], [100, 430]], np.int32)
+    poly = np.array([[120, 100], [480, 60], [640, 230], [520, 430], [160, 400]], np.int32)
     cv2.fillPoly(img, [poly], (70, 70, 70))
     return img
 
@@ -397,13 +397,6 @@ if is_matrix:
             st.error("det = 0: the vectors are dependent. " +
                      ("The parallelogram collapses to a line, so the area is 0." if n == 2
                       else "The box collapses flat into a plane, so the volume is 0."))
-        elif det < 0:
-            st.warning("det is negative: the vectors are in the opposite order (left-handed). "
-                       "Swapping two rows changes the sign. Size always uses |det|.")
-        else:
-            st.success("det is positive: the vectors are in the usual right-handed order.")
-        st.markdown("**As a transformation:** this matrix multiplies every "
-                    + ("area" if n == 2 else "volume") + f" by |det| = **{fmt(abs(det))}**.")
     with right:
         show(plot_parallelogram(M[0], M[1]) if n == 2 else plot_box(M[0], M[1], M[2]))
 
